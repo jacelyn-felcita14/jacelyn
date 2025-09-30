@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Secure Messaging Demo with Secret Name</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg:#f5f7fb; --panel:#ffffff; --ink:#1f2937; --muted:#6b7280;
+  --primary:#2f4f4f; --primary-hover:#1e3333; --border:#e5e7eb; --surface:#f3f4f6;
+  --success:#065f46; --danger:#991b1b; --radius:16px; --shadow-lg:0 12px 30px rgba(0,0,0,0.08),0 6px 14px rgba(0,0,0,0.06);
+  --shadow-inset:inset 2px 2px 5px rgba(0,0,0,0.05), inset -2px -2px 6px rgba(255,255,255,0.7);
+}
+body { margin:0; font-family:Segoe UI, sans-serif; background:var(--bg);
+  display:flex; justify-content:center; align-items:center; min-height:100vh; padding:20px;}
+.container { background:var(--panel); border-radius:calc(var(--radius)+4px); padding:36px 40px;
+  width:500px; box-shadow:var(--shadow-lg); border:1px solid var(--border);}
+h1 { text-align:center; color:var(--ink); margin-bottom:20px;}
+input, textarea { width:100%; padding:12px; margin-bottom:15px; border-radius:12px; border:1px solid var(--border); font-size:14px; box-shadow:var(--shadow-inset);}
+textarea{ min-height:120px; resize:vertical;}
+button { width:100%; padding:12px; border-radius:12px; border:none; font-weight:bold; font-size:15px; background:var(--primary); color:white; cursor:pointer; margin-bottom:10px; transition:background 0.2s;}
+button:hover{background:var(--primary-hover);}
+.result { background:var(--surface); padding:12px; border-radius:12px; word-break:break-word; margin-top:10px; font-family: monospace; font-size:13px; border:1px solid var(--border);}
+.status { font-weight:600; margin-top:5px;}
+.ok { color:var(--success);}
+.bad { color:var(--danger);}
+footer { text-align:center; color:var(--muted); font-size:0.8rem; margin-top:15px;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Secure Messaging (RSA + SHA-256)</h1>
+
+  <input type="password" id="secret" placeholder="Enter Secret Name" />
+
+  <textarea id="message" placeholder="Type your message here..."></textarea>
+
+  <button onclick="encryptMessage()">Encrypt & Sign</button>
+  <button onclick="decryptMessage()">Decrypt & Verify</button>
+
+  <div class="result" id="encrypted">Encrypted Message: </div>
+  <div class="result" id="signature">SHA-256 Signature: </div>
+  <div class="result" id="decrypted">Decrypted Message: </div>
+  <div class="status" id="verification"></div>
+
+  <footer>© 2025 Secure Messaging Demo</footer>
+</div>
+
+<script>
+const correctSecret = "MySecret123"; // change this to your desired secret name
+let keyPair;
+
+// Generate RSA key pair
+async function generateKeys() {
+    keyPair = await window.crypto.subtle.generateKey(
+        { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" },
+        true, ["encrypt","decrypt"]
+    );
+}
+generateKeys();
+
+function str2ab(str){ return new TextEncoder().encode(str); }
+function ab2b64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+function b642ab(b64){ const binary=atob(b64); const bytes=new Uint8Array(binary.length); for(let i=0;i<binary.length;i++){bytes[i]=binary.charCodeAt(i);} return bytes.buffer; }
+async function hashMessage(msg){ const hashBuffer = await crypto.subtle.digest("SHA-256", str2ab(msg)); return ab2b64(hashBuffer); }
+
+async function encryptMessage() {
+    const secret = document.getElementById("secret").value;
+    if(secret !== correctSecret) return alert("❌ Incorrect Secret Name!");
+    const msg = document.getElementById("message").value;
+    if(!msg) return alert("Enter a message");
+
+    const enc = await crypto.subtle.encrypt({name:"RSA-OAEP"}, keyPair.publicKey, str2ab(msg));
+    document.getElementById("encrypted").innerText = "Encrypted Message: "+ab2b64(enc);
+
+    const sig = await hashMessage(msg);
+    document.getElementById("signature").innerText = "SHA-256 Signature: "+sig;
+
+    window.lastEncrypted = enc;
+    window.lastSignature = sig;
+    window.lastMessage = msg;
+}
+
+async function decryptMessage() {
+    const secret = document.getElementById("secret").value;
+    if(secret !== correctSecret) return alert("❌ Incorrect Secret Name!");
+    if(!window.lastEncrypted) return alert("No encrypted message found");
+
+    const decBuf = await crypto.subtle.decrypt({name:"RSA-OAEP"}, keyPair.privateKey, window.lastEncrypted);
+    const decStr = new TextDecoder().decode(decBuf);
+    document.getElementById("decrypted").innerText = "Decrypted Message: "+decStr;
+
+    const sig = await hashMessage(decStr);
+    document.getElementById("verification").innerText = sig === window.lastSignature ? "✅ Signature Verified" : "❌ Signature Mismatch";
+    document.getElementById("verification").className = sig === window.lastSignature ? "status ok" : "status bad";
+}
+</script>
+</body>
+</html>
